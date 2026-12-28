@@ -314,11 +314,6 @@
       return `${year}-${pad2(month)}`;
     }
 
-    function getTodayKey() {
-      const d = new Date();
-      return formatDateKey(d.getFullYear(), d.getMonth() + 1, d.getDate());
-    }
-
     function getColor(colorIndex) {
       return COLOR_PALETTE[Math.abs(colorIndex) % COLOR_PALETTE.length];
     }
@@ -573,7 +568,6 @@
       const startWeekday = firstDayOfMonth.getDay(); // 0(일) ~ 6(토)
       const daysInMonth = new Date(currentYear, currentMonth, 0).getDate();
       const totalCells = Math.ceil((startWeekday + daysInMonth) / 7) * 7;
-      const todayKey = getTodayKey();
 
       // 빠른 Lookup용 Map
       const workerMap = new Map(workers.map((w) => [w.id, w]));
@@ -591,12 +585,11 @@
 
         const dateKey = formatDateKey(currentYear, currentMonth, dayNum);
         const weekday = i % 7;
-        const isToday = dateKey === todayKey;
         const dayWorkerIds = (shifts[dateKey] || []).filter((id) => workerMap.has(id));
         const hasActiveWorker = activeWorkerId && dayWorkerIds.includes(activeWorkerId);
 
         // 셀 스타일
-        let cellBg = isToday ? 'bg-indigo-50/50 hover:bg-indigo-50/80' : 'bg-white hover:bg-slate-50';
+        let cellBg = 'bg-white hover:bg-slate-50';
         if (hasActiveWorker) {
           cellBg = 'bg-slate-50/70 hover:bg-slate-100/70';
         }
@@ -612,11 +605,7 @@
         if (weekday === 0) numColor = 'text-rose-500';
         if (weekday === 6) numColor = 'text-blue-600';
 
-        if (isToday) {
-          numEl.className = 'w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-indigo-600 text-white text-xs sm:text-sm font-bold flex items-center justify-center shadow-sm';
-        } else {
-          numEl.className = `w-6 h-6 sm:w-7 sm:h-7 text-xs sm:text-sm font-semibold flex items-center justify-center ${numColor}`;
-        }
+        numEl.className = `w-6 h-6 sm:w-7 sm:h-7 text-xs sm:text-sm font-semibold flex items-center justify-center ${numColor}`;
         numEl.textContent = dayNum;
         topRow.appendChild(numEl);
 

@@ -579,6 +579,35 @@
 
         if (!isCurrentMonth) {
           cell.className = 'calendar-cell bg-slate-50/60 p-1.5 sm:p-2';
+
+          // 첫 주의 빈칸에는 전달 날짜와 근무자를 흐리게 표시 (보기 전용)
+          if (dayNum < 1) {
+            // Date가 일(0 이하)을 전달 날짜로 자동 계산 (1월 → 전년도 12월 포함)
+            const prev = new Date(currentYear, currentMonth - 1, dayNum);
+            const prevKey = formatDateKey(prev.getFullYear(), prev.getMonth() + 1, prev.getDate());
+
+            const prevNum = document.createElement('div');
+            prevNum.className = 'h-6 sm:h-7 mb-1 flex items-center px-1 text-xs sm:text-sm font-semibold text-slate-400';
+            prevNum.textContent = `${prev.getMonth() + 1}/${prev.getDate()}`;
+            cell.appendChild(prevNum);
+
+            const prevBadges = document.createElement('div');
+            prevBadges.className = 'flex flex-col gap-1 opacity-60';
+            (shifts[prevKey] || []).forEach((id) => {
+              const w = workerMap.get(id);
+              if (!w) return;
+              const c = getColor(w.colorIndex);
+              const badge = document.createElement('div');
+              badge.className = 'px-1.5 sm:px-2 py-0.5 rounded-md text-[11px] sm:text-xs font-medium truncate border';
+              badge.style.backgroundColor = c.bg;
+              badge.style.color = c.text;
+              badge.style.borderColor = c.border;
+              badge.textContent = w.name;
+              prevBadges.appendChild(badge);
+            });
+            cell.appendChild(prevBadges);
+          }
+
           calendarGridEl.appendChild(cell);
           continue;
         }

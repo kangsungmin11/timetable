@@ -1,0 +1,1103 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>간편 근무표 달력</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Noto Sans KR & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Noto Sans KR', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    /* 커스텀 스크롤바 (모바일/데스크톱 깔끔하게) */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    /* 달력 셀 최소 높이 */
+    .calendar-cell {
+      min-height: 92px;
+    }
+    @media (max-width: 640px) {
+      .calendar-cell {
+        min-height: 76px;
+      }
+    }
+    /* 모달 등장 애니메이션 */
+    @keyframes modalIn {
+      from { opacity: 0; transform: scale(0.96) translateY(6px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .animate-modal {
+      animation: modalIn 0.18s ease-out forwards;
+    }
+    /* 드래그 다중 선택 하이라이트 */
+    .drag-selected {
+      background-color: rgba(99, 102, 241, 0.14) !important;
+      box-shadow: inset 0 0 0 2px rgba(99, 102, 241, 0.65);
+      z-index: 1;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased min-h-screen">
+
+  <!-- 메인 컨테이너 -->
+  <div class="max-w-6xl mx-auto px-3 sm:px-6 py-5 sm:py-8">
+
+    <!-- 상단 헤더 & 월 선택 컨트롤 -->
+    <header class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5 mb-4">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <!-- 앱 타이틀 -->
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm shrink-0">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+              <line x1="16" y1="2" x2="16" y2="6"></line>
+              <line x1="8" y1="2" x2="8" y2="6"></line>
+              <line x1="3" y1="10" x2="21" y2="10"></line>
+            </svg>
+          </div>
+          <div>
+            <h1 class="text-lg sm:text-xl font-bold text-slate-900 leading-tight">간편 근무표</h1>
+            <p class="text-xs sm:text-sm text-slate-500">누구든 눌러서 1초 만에 근무 일정을 체크하세요</p>
+          </div>
+        </div>
+
+        <!-- 월 선택기 (<, month input, >, 오늘, 현재 달 비우기) -->
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="flex items-center bg-slate-100 rounded-xl p-1 border border-slate-200/70">
+            <button id="prevMonthBtn" type="button" title="이전 달"
+              class="w-9 h-9 rounded-lg flex items-center justify-center text-slate-600 hover:bg-white hover:text-slate-900 hover:shadow-sm transition active:scale-95">
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+            </button>
+            <input id="monthPicker" type="month" aria-label="연도 및 월 선택"
+              class="bg-transparent px-2 sm:px-3 py-1.5 text-sm sm:text-base font-semibold text-slate-800 focus:outline-none cursor-pointer" />
+            <button id="nextMonthBtn" type="button" title="다음 달"
+              class="w-9 h-9 rounded-lg flex items-center justify-center text-slate-600 hover:bg-white hover:text-slate-900 hover:shadow-sm transition active:scale-95">
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+            </button>
+          </div>
+
+          <button id="todayBtn" type="button"
+            class="px-3.5 py-2 rounded-xl text-sm font-medium bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 transition active:scale-95">
+            오늘
+          </button>
+
+          <button id="clearMonthBtn" type="button"
+            class="px-3.5 py-2 rounded-xl text-sm font-medium bg-white border border-rose-200 text-rose-600 hover:bg-rose-50 transition active:scale-95">
+            이번 달 비우기
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- 근무자 관리 & 빠른 체크 모드 영역 -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5 mb-4">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <!-- 인원 칩 목록 -->
+        <div class="flex-1 min-w-0">
+          <div class="flex items-center gap-2 mb-2.5">
+            <span class="text-xs font-semibold uppercase tracking-wide text-slate-500">근무자 선택</span>
+            <span id="modeHint" class="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-medium">
+              전체 편집 모드 (날짜를 눌러 여러 명 선택)
+            </span>
+          </div>
+
+          <div id="workerList" class="flex flex-wrap items-center gap-2">
+            <!-- JS에서 동적으로 렌더링 -->
+          </div>
+        </div>
+
+        <!-- 새 근무자 추가 폼 -->
+        <form id="addWorkerForm" class="flex items-center gap-2 shrink-0">
+          <input id="newWorkerName" type="text" maxlength="10" placeholder="새 근무자 이름"
+            class="w-40 sm:w-44 px-3.5 py-2 rounded-xl text-sm bg-slate-50 border border-slate-200 focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none transition" />
+          <button type="submit"
+            class="px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm transition active:scale-95 whitespace-nowrap">
+            + 추가
+          </button>
+        </form>
+      </div>
+
+      <!-- 월별 근무 일수 요약 바 -->
+      <div class="mt-4 pt-3.5 border-t border-slate-100 flex flex-wrap items-center gap-x-3 gap-y-2">
+        <span id="summaryTitle" class="text-xs font-semibold text-slate-500 shrink-0">이번 달 근무 일수</span>
+        <div id="summaryBar" class="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm text-slate-700">
+          <!-- JS에서 동적으로 렌더링 -->
+        </div>
+      </div>
+    </section>
+
+    <!-- 달력 메인 카드 -->
+    <main class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+      <!-- 요일 헤더 -->
+      <div class="grid grid-cols-7 border-b border-slate-200 bg-slate-50/80 text-center text-xs sm:text-sm font-semibold">
+        <div class="py-3 text-rose-500">일</div>
+        <div class="py-3 text-slate-600">월</div>
+        <div class="py-3 text-slate-600">화</div>
+        <div class="py-3 text-slate-600">수</div>
+        <div class="py-3 text-slate-600">목</div>
+        <div class="py-3 text-slate-600">금</div>
+        <div class="py-3 text-blue-600">토</div>
+      </div>
+
+      <!-- 날짜 그리드 -->
+      <div id="calendarGrid" class="grid grid-cols-7 divide-x divide-y divide-slate-100 bg-white select-none">
+        <!-- JS에서 동적으로 렌더링 -->
+      </div>
+    </main>
+
+    <!-- 하단 안내 -->
+    <footer class="mt-4 text-center text-xs text-slate-400">
+      드래그로 여러 날짜를 한 번에 선택할 수 있습니다 · 모든 데이터는 이 브라우저에 자동 저장됩니다.
+    </footer>
+  </div>
+
+  <!-- 날짜별 상세 편집 모달 -->
+  <div id="dayModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-[2px]">
+    <div class="bg-white w-full max-w-sm rounded-2xl shadow-xl border border-slate-200 overflow-hidden animate-modal">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+        <div>
+          <h2 id="modalDateTitle" class="text-base font-bold text-slate-900">2026년 12월 28일 (월)</h2>
+          <p class="text-xs text-slate-500 mt-0.5">근무하는 사람을 모두 체크하세요</p>
+        </div>
+        <button id="closeModalBtn" type="button" aria-label="닫기"
+          class="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+
+      <div id="modalWorkerCheckboxes" class="px-5 py-4 max-h-72 overflow-y-auto space-y-2">
+        <!-- JS에서 동적으로 렌더링 -->
+      </div>
+
+      <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-2">
+        <button id="modalClearDayBtn" type="button"
+          class="px-3 py-2 rounded-xl text-xs font-medium text-rose-600 hover:bg-rose-50 transition">
+          이 날짜 비우기
+        </button>
+        <button id="modalSaveBtn" type="button"
+          class="px-5 py-2 rounded-xl text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm transition active:scale-95">
+          완료
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 커스텀 확인 모달 (alert / confirm 대체) -->
+  <div id="confirmModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-[2px]">
+    <div class="bg-white w-full max-w-xs rounded-2xl shadow-xl border border-slate-200 overflow-hidden animate-modal">
+      <div class="p-5">
+        <h3 id="confirmTitle" class="text-base font-bold text-slate-900">확인</h3>
+        <p id="confirmMessage" class="text-sm text-slate-600 mt-1.5 leading-relaxed"></p>
+      </div>
+      <div class="px-5 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2">
+        <button id="confirmCancelBtn" type="button"
+          class="px-3.5 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-200/70 transition">
+          취소
+        </button>
+        <button id="confirmOkBtn" type="button"
+          class="px-4 py-2 rounded-xl text-sm font-semibold bg-rose-600 text-white hover:bg-rose-700 transition">
+          확인
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 토스트 알림 -->
+  <div id="toast" class="pointer-events-none fixed bottom-5 left-1/2 -translate-x-1/2 z-50 opacity-0 transition-opacity duration-200">
+    <div id="toastInner" class="px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs sm:text-sm font-medium shadow-lg whitespace-nowrap"></div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. 상수 및 파스텔 색상 팔레트 정의
+    // =========================================================================
+    const STORAGE_KEY_WORKERS = 'simple_shift_workers_v1';
+    const STORAGE_KEY_SHIFTS = 'simple_shift_records_v1';
+    const DAY_NAMES = ['일', '월', '화', '수', '목', '금', '토'];
+
+    const COLOR_PALETTE = [
+      { bg: '#DBEAFE', text: '#1E40AF', border: '#93C5FD', dot: '#3B82F6' }, // 블루
+      { bg: '#FCE7F3', text: '#9D174D', border: '#F9A8D4', dot: '#EC4899' }, // 핑크
+      { bg: '#D1FAE5', text: '#065F46', border: '#6EE7B7', dot: '#10B981' }, // 에메랄드
+      { bg: '#FEF3C7', text: '#92400E', border: '#FCD34D', dot: '#F59E0B' }, // 앰버
+      { bg: '#EDE9FE', text: '#5B21B6', border: '#C4B5FD', dot: '#8B5CF6' }, // 바이올렛
+      { bg: '#FFEDD5', text: '#9A3412', border: '#FDBA74', dot: '#F97316' }, // 오렌지
+      { bg: '#CFFAFE', text: '#155E75', border: '#67E8F9', dot: '#06B6D4' }, // 시안
+      { bg: '#FFE4E6', text: '#9F1239', border: '#FDA4AF', dot: '#F43F5E' }, // 로즈
+    ];
+
+    const DEFAULT_WORKERS = [
+      { id: 'w1', name: '김민수', colorIndex: 0 },
+      { id: 'w2', name: '이지영', colorIndex: 1 },
+      { id: 'w3', name: '박준호', colorIndex: 2 },
+    ];
+
+    // =========================================================================
+    // 2. 앱 상태 (State)
+    // =========================================================================
+    const todayDate = new Date();
+    let currentYear = todayDate.getFullYear();
+    let currentMonth = todayDate.getMonth() + 1; // 1 ~ 12
+    let workers = [];
+    // shifts 구조: { '2026-12-28': ['w1', 'w2'], ... }
+    let shifts = {};
+    // 빠른 체크 모드에서 선택된 근무자 ID (null이면 '전체 보기/편집' 모드)
+    let activeWorkerId = null;
+    // 상세 편집 모달에서 현재 열린 날짜 문자열
+    let modalDateStr = null;
+    // 상세 편집 모달이 다중 선택(드래그)으로 열렸을 때의 날짜 키 배열
+    let modalDateKeys = [];
+    // 마우스 드래그 다중 선택 상태
+    let isDragging = false;
+    let dragStartDay = null;
+    let dragEndDay = null;
+    // 커스텀 확인 모달 콜백
+    let confirmCallback = null;
+    let toastTimer = null;
+
+    // =========================================================================
+    // 3. DOM 요소 참조
+    // =========================================================================
+    const monthPicker = document.getElementById('monthPicker');
+    const prevMonthBtn = document.getElementById('prevMonthBtn');
+    const nextMonthBtn = document.getElementById('nextMonthBtn');
+    const todayBtn = document.getElementById('todayBtn');
+    const clearMonthBtn = document.getElementById('clearMonthBtn');
+
+    const workerListEl = document.getElementById('workerList');
+    const modeHintEl = document.getElementById('modeHint');
+    const addWorkerForm = document.getElementById('addWorkerForm');
+    const newWorkerNameInput = document.getElementById('newWorkerName');
+    const summaryTitleEl = document.getElementById('summaryTitle');
+    const summaryBarEl = document.getElementById('summaryBar');
+    const calendarGridEl = document.getElementById('calendarGrid');
+
+    const dayModal = document.getElementById('dayModal');
+    const modalDateTitle = document.getElementById('modalDateTitle');
+    const modalWorkerCheckboxes = document.getElementById('modalWorkerCheckboxes');
+    const closeModalBtn = document.getElementById('closeModalBtn');
+    const modalClearDayBtn = document.getElementById('modalClearDayBtn');
+    const modalSaveBtn = document.getElementById('modalSaveBtn');
+
+    const confirmModal = document.getElementById('confirmModal');
+    const confirmTitle = document.getElementById('confirmTitle');
+    const confirmMessage = document.getElementById('confirmMessage');
+    const confirmCancelBtn = document.getElementById('confirmCancelBtn');
+    const confirmOkBtn = document.getElementById('confirmOkBtn');
+
+    const toastEl = document.getElementById('toast');
+    const toastInnerEl = document.getElementById('toastInner');
+
+    // =========================================================================
+    // 4. 유틸리티 함수
+    // =========================================================================
+    function pad2(n) {
+      return String(n).padStart(2, '0');
+    }
+
+    function formatDateKey(year, month, day) {
+      return `${year}-${pad2(month)}-${pad2(day)}`;
+    }
+
+    function getMonthKey(year, month) {
+      return `${year}-${pad2(month)}`;
+    }
+
+    function getTodayKey() {
+      const d = new Date();
+      return formatDateKey(d.getFullYear(), d.getMonth() + 1, d.getDate());
+    }
+
+    function getColor(colorIndex) {
+      return COLOR_PALETTE[Math.abs(colorIndex) % COLOR_PALETTE.length];
+    }
+
+    function generateId() {
+      return 'w_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+    }
+
+    function showToast(message) {
+      toastInnerEl.textContent = message;
+      toastEl.classList.remove('opacity-0');
+      toastEl.classList.add('opacity-100');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toastEl.classList.remove('opacity-100');
+        toastEl.classList.add('opacity-0');
+      }, 1800);
+    }
+
+    function openConfirm(title, message, onConfirm) {
+      confirmTitle.textContent = title;
+      confirmMessage.textContent = message;
+      confirmCallback = onConfirm;
+      confirmModal.classList.remove('hidden');
+    }
+
+    function closeConfirm() {
+      confirmModal.classList.add('hidden');
+      confirmCallback = null;
+    }
+
+    // =========================================================================
+    // 5. localStorage 저장 / 불러오기
+    // =========================================================================
+    function loadData() {
+      try {
+        const savedWorkers = localStorage.getItem(STORAGE_KEY_WORKERS);
+        const savedShifts = localStorage.getItem(STORAGE_KEY_SHIFTS);
+
+        if (savedWorkers) {
+          workers = JSON.parse(savedWorkers);
+        } else {
+          workers = [...DEFAULT_WORKERS];
+          saveWorkers();
+        }
+
+        if (savedShifts) {
+          shifts = JSON.parse(savedShifts);
+        } else {
+          shifts = {};
+          // 처음 접속 시 예시 근무 데이터 몇 개를 현재 달에 가볍게 채워 직관성 제공
+          seedSampleShifts();
+        }
+      } catch (err) {
+        console.error('데이터 불러오기 실패:', err);
+        workers = [...DEFAULT_WORKERS];
+        shifts = {};
+      }
+    }
+
+    function seedSampleShifts() {
+      const y = currentYear;
+      const m = currentMonth;
+      const daysInMonth = new Date(y, m, 0).getDate();
+      const sample = [
+        { day: 2, ids: ['w1', 'w2'] },
+        { day: 5, ids: ['w3'] },
+        { day: Math.min(10, daysInMonth), ids: ['w1', 'w3'] },
+        { day: Math.min(15, daysInMonth), ids: ['w2'] },
+      ];
+      sample.forEach((item) => {
+        shifts[formatDateKey(y, m, item.day)] = item.ids;
+      });
+      saveShifts();
+    }
+
+    function saveWorkers() {
+      try {
+        localStorage.setItem(STORAGE_KEY_WORKERS, JSON.stringify(workers));
+      } catch (err) {
+        console.error('인원 저장 실패:', err);
+      }
+    }
+
+    function saveShifts() {
+      try {
+        localStorage.setItem(STORAGE_KEY_SHIFTS, JSON.stringify(shifts));
+      } catch (err) {
+        console.error('근무 기록 저장 실패:', err);
+      }
+    }
+
+    // =========================================================================
+    // 6. 렌더링 함수
+    // =========================================================================
+    function renderAll() {
+      monthPicker.value = getMonthKey(currentYear, currentMonth);
+      renderWorkers();
+      renderSummary();
+      renderCalendar();
+    }
+
+    function renderWorkers() {
+      workerListEl.innerHTML = '';
+
+      // 1) '전체 보기/편집' 버튼
+      const allBtn = document.createElement('button');
+      allBtn.type = 'button';
+      const isAllMode = activeWorkerId === null;
+      allBtn.className = `px-3.5 py-1.5 rounded-full text-sm font-medium border transition active:scale-95 flex items-center gap-1.5 ${
+        isAllMode
+          ? 'bg-slate-800 text-white border-slate-800 shadow-sm'
+          : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+      }`;
+      allBtn.textContent = '전체 편집';
+      allBtn.addEventListener('click', () => {
+        activeWorkerId = null;
+        renderWorkers();
+        renderCalendar();
+      });
+      workerListEl.appendChild(allBtn);
+
+      // 2) 각 근무자 칩
+      workers.forEach((worker) => {
+        const color = getColor(worker.colorIndex);
+        const isSelected = activeWorkerId === worker.id;
+
+        const chip = document.createElement('div');
+        chip.className = `group flex items-center gap-1.5 pl-3 pr-1.5 py-1 rounded-full text-sm font-medium border transition cursor-pointer select-none ${
+          isSelected ? 'ring-2 ring-offset-1 shadow-sm scale-[1.02]' : 'hover:opacity-90'
+        }`;
+        chip.style.backgroundColor = color.bg;
+        chip.style.color = color.text;
+        chip.style.borderColor = isSelected ? color.dot : color.border;
+        if (isSelected) {
+          chip.style.boxShadow = `0 0 0 2px ${color.dot}40`;
+        }
+
+        // 색상 점 + 이름 (클릭 시 빠른 체크 모드 토글)
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'flex items-center gap-1.5 py-0.5';
+        nameSpan.innerHTML = `<span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${color.dot}"></span><span>${escapeHtml(worker.name)}</span>`;
+        chip.appendChild(nameSpan);
+
+        // 삭제 버튼
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.title = `${worker.name} 삭제`;
+        delBtn.className = 'w-5 h-5 rounded-full flex items-center justify-center opacity-50 hover:opacity-100 hover:bg-black/10 transition ml-0.5';
+        delBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>`;
+        delBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          confirmDeleteWorker(worker);
+        });
+        chip.appendChild(delBtn);
+
+        chip.addEventListener('click', () => {
+          activeWorkerId = isSelected ? null : worker.id;
+          renderWorkers();
+          renderCalendar();
+        });
+
+        workerListEl.appendChild(chip);
+      });
+
+      // 현재 모드 안내 문구 업데이트
+      if (activeWorkerId === null) {
+        modeHintEl.textContent = '전체 편집 모드 · 클릭/드래그로 여러 명 선택';
+        modeHintEl.className = 'text-xs px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 font-medium';
+      } else {
+        const w = workers.find((x) => x.id === activeWorkerId);
+        if (w) {
+          const c = getColor(w.colorIndex);
+          modeHintEl.textContent = `빠른 체크: '${w.name}' · 클릭/드래그로 일괄 추가·해제`;
+          modeHintEl.className = 'text-xs px-2.5 py-0.5 rounded-full font-semibold';
+          modeHintEl.style.backgroundColor = c.bg;
+          modeHintEl.style.color = c.text;
+        }
+      }
+      if (activeWorkerId === null) {
+        modeHintEl.style.backgroundColor = '';
+        modeHintEl.style.color = '';
+      }
+    }
+
+    function renderSummary() {
+      summaryTitleEl.textContent = `${currentMonth}월 근무 일수`;
+      const monthPrefix = getMonthKey(currentYear, currentMonth) + '-';
+
+      // 각 인원별 카운트 계산
+      const counts = {};
+      workers.forEach((w) => { counts[w.id] = 0; });
+
+      Object.keys(shifts).forEach((dateKey) => {
+        if (!dateKey.startsWith(monthPrefix)) return;
+        const list = shifts[dateKey];
+        if (!Array.isArray(list)) return;
+        list.forEach((id) => {
+          if (counts[id] !== undefined) counts[id] += 1;
+        });
+      });
+
+      if (workers.length === 0) {
+        summaryBarEl.innerHTML = `<span class="text-xs text-slate-400">등록된 근무자가 없습니다.</span>`;
+        return;
+      }
+
+      summaryBarEl.innerHTML = workers
+        .map((w) => {
+          const c = getColor(w.colorIndex);
+          const count = counts[w.id] || 0;
+          return `
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200/70 text-xs sm:text-sm">
+              <span class="w-2 h-2 rounded-full" style="background-color:${c.dot}"></span>
+              <span class="font-medium text-slate-700">${escapeHtml(w.name)}</span>
+              <span class="font-bold text-slate-900">${count}일</span>
+            </span>
+          `;
+        })
+        .join('');
+    }
+
+    function renderCalendar() {
+      calendarGridEl.innerHTML = '';
+
+      const firstDayOfMonth = new Date(currentYear, currentMonth - 1, 1);
+      const startWeekday = firstDayOfMonth.getDay(); // 0(일) ~ 6(토)
+      const daysInMonth = new Date(currentYear, currentMonth, 0).getDate();
+      const totalCells = Math.ceil((startWeekday + daysInMonth) / 7) * 7;
+      const todayKey = getTodayKey();
+
+      // 빠른 Lookup용 Map
+      const workerMap = new Map(workers.map((w) => [w.id, w]));
+
+      for (let i = 0; i < totalCells; i++) {
+        const dayNum = i - startWeekday + 1;
+        const isCurrentMonth = dayNum >= 1 && dayNum <= daysInMonth;
+        const cell = document.createElement('div');
+
+        if (!isCurrentMonth) {
+          cell.className = 'calendar-cell bg-slate-50/60 p-1.5 sm:p-2';
+          calendarGridEl.appendChild(cell);
+          continue;
+        }
+
+        const dateKey = formatDateKey(currentYear, currentMonth, dayNum);
+        const weekday = i % 7;
+        const isToday = dateKey === todayKey;
+        const dayWorkerIds = (shifts[dateKey] || []).filter((id) => workerMap.has(id));
+        const hasActiveWorker = activeWorkerId && dayWorkerIds.includes(activeWorkerId);
+
+        // 셀 스타일
+        let cellBg = isToday ? 'bg-indigo-50/50 hover:bg-indigo-50/80' : 'bg-white hover:bg-slate-50';
+        if (hasActiveWorker) {
+          cellBg = 'bg-slate-50/70 hover:bg-slate-100/70';
+        }
+        cell.className = `calendar-cell p-1.5 sm:p-2 flex flex-col cursor-pointer transition select-none relative group ${cellBg}`;
+        cell.dataset.day = String(dayNum);
+
+        // 상단 행: 날짜 숫자 + (호버 시) 상세 편집 버튼
+        const topRow = document.createElement('div');
+        topRow.className = 'flex items-center justify-between mb-1';
+
+        const numEl = document.createElement('span');
+        let numColor = 'text-slate-700';
+        if (weekday === 0) numColor = 'text-rose-500';
+        if (weekday === 6) numColor = 'text-blue-600';
+
+        if (isToday) {
+          numEl.className = 'w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-indigo-600 text-white text-xs sm:text-sm font-bold flex items-center justify-center shadow-sm';
+        } else {
+          numEl.className = `w-6 h-6 sm:w-7 sm:h-7 text-xs sm:text-sm font-semibold flex items-center justify-center ${numColor}`;
+        }
+        numEl.textContent = dayNum;
+        topRow.appendChild(numEl);
+
+        // 빠른 체크 모드일 때도 상세 모달을 열 수 있는 작은 연필 버튼
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.title = '상세 편집';
+        editBtn.className = 'w-6 h-6 rounded-md flex items-center justify-center text-slate-300 opacity-0 group-hover:opacity-100 hover:bg-slate-200/70 hover:text-slate-600 transition';
+        editBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>`;
+        editBtn.addEventListener('mousedown', (e) => {
+          e.stopPropagation();
+        });
+        editBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openDayModal(dateKey, weekday, dayNum);
+        });
+        topRow.appendChild(editBtn);
+
+        cell.appendChild(topRow);
+
+        // 근무자 배지 영역
+        const badgesWrap = document.createElement('div');
+        badgesWrap.className = 'flex flex-col gap-1 flex-1';
+
+        dayWorkerIds.forEach((id) => {
+          const w = workerMap.get(id);
+          if (!w) return;
+          const c = getColor(w.colorIndex);
+          const badge = document.createElement('div');
+          badge.className = `px-1.5 sm:px-2 py-0.5 rounded-md text-[11px] sm:text-xs font-medium truncate border transition ${
+            activeWorkerId && activeWorkerId !== id ? 'opacity-60' : ''
+          }`;
+          badge.style.backgroundColor = c.bg;
+          badge.style.color = c.text;
+          badge.style.borderColor = c.border;
+          badge.textContent = w.name;
+          badgesWrap.appendChild(badge);
+        });
+
+        cell.appendChild(badgesWrap);
+
+        // 마우스 드래그 다중 선택 시작 (좌클릭만 허용)
+        cell.addEventListener('mousedown', (e) => {
+          if (e.button !== 0) return;
+          isDragging = true;
+          dragStartDay = dayNum;
+          dragEndDay = dayNum;
+          updateDragHighlight();
+        });
+
+        // 드래그 중 다른 날짜 칸 위로 이동
+        cell.addEventListener('mouseenter', () => {
+          if (!isDragging) return;
+          dragEndDay = dayNum;
+          updateDragHighlight();
+        });
+
+        calendarGridEl.appendChild(cell);
+      }
+    }
+
+    // 드래그 범위 하이라이트 업데이트
+    function updateDragHighlight() {
+      const cells = calendarGridEl.querySelectorAll('[data-day]');
+      if (!isDragging || dragStartDay === null || dragEndDay === null) {
+        cells.forEach((el) => el.classList.remove('drag-selected'));
+        return;
+      }
+      const minDay = Math.min(dragStartDay, dragEndDay);
+      const maxDay = Math.max(dragStartDay, dragEndDay);
+      cells.forEach((el) => {
+        const d = Number(el.dataset.day);
+        if (d >= minDay && d <= maxDay) {
+          el.classList.add('drag-selected');
+        } else {
+          el.classList.remove('drag-selected');
+        }
+      });
+    }
+
+    // 드래그 완료 처리 (달력 밖에서 마우스를 떼어도 정상 종료)
+    function finishDragSelection() {
+      if (!isDragging) return;
+      const start = dragStartDay;
+      const end = dragEndDay;
+      isDragging = false;
+      dragStartDay = null;
+      dragEndDay = null;
+      updateDragHighlight();
+
+      if (start === null || end === null) return;
+      const minDay = Math.min(start, end);
+      const maxDay = Math.max(start, end);
+
+      // 1) 단일 날짜 클릭
+      if (minDay === maxDay) {
+        const dateKey = formatDateKey(currentYear, currentMonth, minDay);
+        if (activeWorkerId !== null) {
+          toggleWorkerOnDate(dateKey, activeWorkerId);
+        } else {
+          const weekday = new Date(currentYear, currentMonth - 1, minDay).getDay();
+          openDayModal(dateKey, weekday, minDay);
+        }
+        return;
+      }
+
+      // 2) 여러 날짜 드래그 선택
+      const selectedKeys = [];
+      for (let d = minDay; d <= maxDay; d++) {
+        selectedKeys.push(formatDateKey(currentYear, currentMonth, d));
+      }
+
+      if (activeWorkerId !== null) {
+        // 빠른 체크 모드: 시작 날짜에 해당 근무자가 없으면 일괄 배정, 있으면 일괄 해제
+        const startKey = formatDateKey(currentYear, currentMonth, start);
+        const startList = shifts[startKey] || [];
+        const shouldAssign = !startList.includes(activeWorkerId);
+
+        selectedKeys.forEach((key) => {
+          const list = shifts[key] ? [...shifts[key]] : [];
+          const idx = list.indexOf(activeWorkerId);
+          if (shouldAssign && idx === -1) {
+            list.push(activeWorkerId);
+          } else if (!shouldAssign && idx >= 0) {
+            list.splice(idx, 1);
+          }
+          if (list.length > 0) {
+            shifts[key] = list;
+          } else {
+            delete shifts[key];
+          }
+        });
+
+        saveShifts();
+        renderSummary();
+        renderCalendar();
+
+        const w = workers.find((x) => x.id === activeWorkerId);
+        const actionText = shouldAssign ? '배정' : '해제';
+        showToast(`${currentMonth}월 ${minDay}일 ~ ${maxDay}일 (${selectedKeys.length}일) '${w ? w.name : ''}' ${actionText} 완료`);
+      } else {
+        // 전체 편집 모드: 기간 일괄 편집 모달 열기
+        openRangeModal(minDay, maxDay, selectedKeys);
+      }
+    }
+
+    // =========================================================================
+    // 7. 근무 체크 / 편집 / 삭제 로직
+    // =========================================================================
+    function toggleWorkerOnDate(dateKey, workerId) {
+      const current = shifts[dateKey] ? [...shifts[dateKey]] : [];
+      const idx = current.indexOf(workerId);
+
+      if (idx >= 0) {
+        current.splice(idx, 1);
+      } else {
+        current.push(workerId);
+      }
+
+      if (current.length > 0) {
+        shifts[dateKey] = current;
+      } else {
+        delete shifts[dateKey];
+      }
+
+      saveShifts();
+      renderSummary();
+      renderCalendar();
+    }
+
+    function openDayModal(dateKey, weekday, dayNum) {
+      modalDateStr = dateKey;
+      modalDateKeys = [dateKey];
+      modalDateTitle.textContent = `${currentYear}년 ${currentMonth}월 ${dayNum}일 (${DAY_NAMES[weekday]})`;
+
+      const assigned = new Set(shifts[dateKey] || []);
+      renderModalCheckboxes(assigned);
+      dayModal.classList.remove('hidden');
+    }
+
+    function openRangeModal(minDay, maxDay, dateKeys) {
+      modalDateStr = null;
+      modalDateKeys = dateKeys;
+      modalDateTitle.textContent = `${currentMonth}월 ${minDay}일 ~ ${maxDay}일 (${dateKeys.length}일)`;
+
+      // 선택된 기간 모든 날짜에 공통으로 배정된 근무자만 미리 체크
+      const commonAssigned = new Set();
+      workers.forEach((w) => {
+        const allHave = dateKeys.every((k) => (shifts[k] || []).includes(w.id));
+        if (allHave) commonAssigned.add(w.id);
+      });
+
+      renderModalCheckboxes(commonAssigned);
+      dayModal.classList.remove('hidden');
+    }
+
+    function renderModalCheckboxes(assignedSet) {
+      modalWorkerCheckboxes.innerHTML = '';
+
+      if (workers.length === 0) {
+        modalWorkerCheckboxes.innerHTML = `<p class="text-sm text-slate-400 text-center py-6">먼저 상단에서 근무자를 추가해 주세요.</p>`;
+      } else {
+        workers.forEach((w) => {
+          const c = getColor(w.colorIndex);
+          const label = document.createElement('label');
+          label.className = 'flex items-center gap-3 p-3 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer transition select-none';
+
+          const checkbox = document.createElement('input');
+          checkbox.type = 'checkbox';
+          checkbox.value = w.id;
+          checkbox.checked = assignedSet.has(w.id);
+          checkbox.className = 'w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500';
+
+          const badge = document.createElement('span');
+          badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-sm font-medium border';
+          badge.style.backgroundColor = c.bg;
+          badge.style.color = c.text;
+          badge.style.borderColor = c.border;
+          badge.innerHTML = `<span class="w-2 h-2 rounded-full" style="background-color:${c.dot}"></span>${escapeHtml(w.name)}`;
+
+          label.appendChild(checkbox);
+          label.appendChild(badge);
+          modalWorkerCheckboxes.appendChild(label);
+        });
+      }
+    }
+
+    function closeDayModal() {
+      dayModal.classList.add('hidden');
+      modalDateStr = null;
+      modalDateKeys = [];
+    }
+
+    function saveDayModal() {
+      if (modalDateKeys.length === 0) return;
+      const checkedIds = Array.from(
+        modalWorkerCheckboxes.querySelectorAll('input[type="checkbox"]:checked')
+      ).map((input) => input.value);
+
+      modalDateKeys.forEach((key) => {
+        if (checkedIds.length > 0) {
+          shifts[key] = [...checkedIds];
+        } else {
+          delete shifts[key];
+        }
+      });
+
+      const count = modalDateKeys.length;
+      saveShifts();
+      closeDayModal();
+      renderSummary();
+      renderCalendar();
+      if (count > 1) {
+        showToast(`${count}일 일정이 일괄 적용되었습니다.`);
+      }
+    }
+
+    // =========================================================================
+    // 7. 근무 체크 / 편집 / 삭제 로직
+    // =========================================================================
+    function toggleWorkerOnDate(dateKey, workerId) {
+      const current = shifts[dateKey] ? [...shifts[dateKey]] : [];
+      const idx = current.indexOf(workerId);
+
+      if (idx >= 0) {
+        current.splice(idx, 1);
+      } else {
+        current.push(workerId);
+      }
+
+      if (current.length > 0) {
+        shifts[dateKey] = current;
+      } else {
+        delete shifts[dateKey];
+      }
+
+      saveShifts();
+      renderSummary();
+      renderCalendar();
+    }
+
+    function openDayModal(dateKey, weekday, dayNum) {
+      modalDateStr = dateKey;
+      modalDateTitle.textContent = `${currentYear}년 ${currentMonth}월 ${dayNum}일 (${DAY_NAMES[weekday]})`;
+
+      const assigned = new Set(shifts[dateKey] || []);
+      modalWorkerCheckboxes.innerHTML = '';
+
+      if (workers.length === 0) {
+        modalWorkerCheckboxes.innerHTML = `<p class="text-sm text-slate-400 text-center py-6">먼저 상단에서 근무자를 추가해 주세요.</p>`;
+      } else {
+        workers.forEach((w) => {
+          const c = getColor(w.colorIndex);
+          const label = document.createElement('label');
+          label.className = 'flex items-center gap-3 p-3 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer transition select-none';
+
+          const checkbox = document.createElement('input');
+          checkbox.type = 'checkbox';
+          checkbox.value = w.id;
+          checkbox.checked = assigned.has(w.id);
+          checkbox.className = 'w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500';
+
+          const badge = document.createElement('span');
+          badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-sm font-medium border';
+          badge.style.backgroundColor = c.bg;
+          badge.style.color = c.text;
+          badge.style.borderColor = c.border;
+          badge.innerHTML = `<span class="w-2 h-2 rounded-full" style="background-color:${c.dot}"></span>${escapeHtml(w.name)}`;
+
+          label.appendChild(checkbox);
+          label.appendChild(badge);
+          modalWorkerCheckboxes.appendChild(label);
+        });
+      }
+
+      dayModal.classList.remove('hidden');
+    }
+
+    function closeDayModal() {
+      dayModal.classList.add('hidden');
+      modalDateStr = null;
+    }
+
+    function saveDayModal() {
+      if (!modalDateStr) return;
+      const checkedIds = Array.from(
+        modalWorkerCheckboxes.querySelectorAll('input[type="checkbox"]:checked')
+      ).map((input) => input.value);
+
+      if (checkedIds.length > 0) {
+        shifts[modalDateStr] = checkedIds;
+      } else {
+        delete shifts[modalDateStr];
+      }
+
+      saveShifts();
+      closeDayModal();
+      renderSummary();
+      renderCalendar();
+    }
+
+    function confirmDeleteWorker(worker) {
+      openConfirm(
+        '근무자 삭제',
+        `'${worker.name}' 님을 목록에서 삭제할까요?\n달력에 체크된 근무 기록에서도 함께 제거됩니다.`,
+        () => {
+          workers = workers.filter((w) => w.id !== worker.id);
+          if (activeWorkerId === worker.id) activeWorkerId = null;
+
+          // 모든 날짜 기록에서 해당 인원 ID 제거
+          Object.keys(shifts).forEach((dateKey) => {
+            shifts[dateKey] = shifts[dateKey].filter((id) => id !== worker.id);
+            if (shifts[dateKey].length === 0) delete shifts[dateKey];
+          });
+
+          saveWorkers();
+          saveShifts();
+          renderAll();
+          showToast(`'${worker.name}' 님을 삭제했습니다.`);
+        }
+      );
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    // =========================================================================
+    // 8. 이벤트 리스너 등록
+    // =========================================================================
+    prevMonthBtn.addEventListener('click', () => {
+      currentMonth -= 1;
+      if (currentMonth < 1) {
+        currentMonth = 12;
+        currentYear -= 1;
+      }
+      renderAll();
+    });
+
+    nextMonthBtn.addEventListener('click', () => {
+      currentMonth += 1;
+      if (currentMonth > 12) {
+        currentMonth = 1;
+        currentYear += 1;
+      }
+      renderAll();
+    });
+
+    monthPicker.addEventListener('change', (e) => {
+      const val = e.target.value;
+      if (!val) return;
+      const [y, m] = val.split('-').map(Number);
+      if (y && m) {
+        currentYear = y;
+        currentMonth = m;
+        renderAll();
+      }
+    });
+
+    todayBtn.addEventListener('click', () => {
+      const now = new Date();
+      currentYear = now.getFullYear();
+      currentMonth = now.getMonth() + 1;
+      renderAll();
+      showToast('이번 달로 이동했습니다.');
+    });
+
+    clearMonthBtn.addEventListener('click', () => {
+      const monthPrefix = getMonthKey(currentYear, currentMonth) + '-';
+      const hasAny = Object.keys(shifts).some((k) => k.startsWith(monthPrefix));
+      if (!hasAny) {
+        showToast('비울 근무 기록이 없습니다.');
+        return;
+      }
+      openConfirm(
+        '이번 달 비우기',
+        `${currentYear}년 ${currentMonth}월의 모든 근무 기록을 삭제할까요?\n이 작업은 되돌릴 수 없습니다.`,
+        () => {
+          Object.keys(shifts).forEach((k) => {
+            if (k.startsWith(monthPrefix)) delete shifts[k];
+          });
+          saveShifts();
+          renderSummary();
+          renderCalendar();
+          showToast(`${currentYear}년 ${currentMonth}월 기록을 비웠습니다.`);
+        }
+      );
+    });
+
+    addWorkerForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = newWorkerNameInput.value.trim();
+      if (!name) {
+        newWorkerNameInput.focus();
+        return;
+      }
+      if (workers.some((w) => w.name === name)) {
+        showToast('이미 등록된 이름입니다.');
+        newWorkerNameInput.focus();
+        return;
+      }
+
+      // 다음 색상 인덱스 선택 (안 쓴 색상 우선)
+      const usedIndexes = new Set(workers.map((w) => w.colorIndex % COLOR_PALETTE.length));
+      let colorIndex = 0;
+      for (let i = 0; i < COLOR_PALETTE.length; i++) {
+        if (!usedIndexes.has(i)) {
+          colorIndex = i;
+          break;
+        }
+        colorIndex = workers.length % COLOR_PALETTE.length;
+      }
+
+      const newWorker = { id: generateId(), name, colorIndex };
+      workers.push(newWorker);
+      saveWorkers();
+      newWorkerNameInput.value = '';
+      renderWorkers();
+      renderSummary();
+      showToast(`'${name}' 님을 추가했습니다.`);
+    });
+
+    // 상세 모달 이벤트
+    closeModalBtn.addEventListener('click', closeDayModal);
+    modalSaveBtn.addEventListener('click', saveDayModal);
+    modalClearDayBtn.addEventListener('click', () => {
+      if (modalDateKeys.length === 0) return;
+      modalWorkerCheckboxes
+        .querySelectorAll('input[type="checkbox"]')
+        .forEach((cb) => { cb.checked = false; });
+    });
+    dayModal.addEventListener('click', (e) => {
+      if (e.target === dayModal) closeDayModal();
+    });
+
+    // 드래그 선택 종료 (달력 밖에서 마우스를 떼어도 안전하게 종료)
+    window.addEventListener('mouseup', finishDragSelection);
+
+    // 확인 모달 이벤트
+    confirmCancelBtn.addEventListener('click', closeConfirm);
+    confirmOkBtn.addEventListener('click', () => {
+      if (confirmCallback) confirmCallback();
+      closeConfirm();
+    });
+    confirmModal.addEventListener('click', (e) => {
+      if (e.target === confirmModal) closeConfirm();
+    });
+
+    // ESC 키로 모달 닫기
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        if (!dayModal.classList.contains('hidden')) closeDayModal();
+        if (!confirmModal.classList.contains('hidden')) closeConfirm();
+      }
+    });
+
+    // =========================================================================
+    // 9. 앱 초기화
+    // =========================================================================
+    loadData();
+    renderAll();
+  </script>
+</body>
+</html>

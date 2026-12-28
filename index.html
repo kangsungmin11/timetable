@@ -102,30 +102,32 @@
 
     <!-- 근무자 관리 & 빠른 체크 모드 영역 -->
     <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5 mb-4">
-      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <!-- 인원 칩 목록 -->
-        <div class="flex-1 min-w-0">
-          <div class="flex items-center gap-2 mb-2.5">
-            <span class="text-xs font-semibold uppercase tracking-wide text-slate-500">근무자 선택</span>
-            <span id="modeHint" class="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-medium">
-              전체 편집 모드 (날짜를 눌러 여러 명 선택)
-            </span>
-          </div>
+      <div class="flex flex-col gap-3">
+        <!-- 상단 라벨 및 모드 안내 -->
+        <div class="flex items-center gap-2">
+          <span class="text-xs font-semibold uppercase tracking-wide text-slate-500">근무자 선택</span>
+          <span id="modeHint" class="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-medium">
+            전체 편집 모드 (날짜를 눌러 여러 명 선택)
+          </span>
+        </div>
 
-          <div id="workerList" class="flex flex-wrap items-center gap-2">
+        <!-- 입력 폼(좌측) + 근무자 칩 목록(우측 빈 공간) -->
+        <div class="flex flex-row flex-wrap items-center gap-3">
+          <!-- 새 근무자 추가 폼 -->
+          <form id="addWorkerForm" class="flex items-center gap-2 shrink-0">
+            <input id="newWorkerName" type="text" maxlength="10" placeholder="새 근무자 이름"
+              class="w-40 sm:w-44 px-3.5 py-2 rounded-xl text-sm bg-slate-50 border border-slate-200 focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none transition" />
+            <button type="submit"
+              class="px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm transition active:scale-95 whitespace-nowrap">
+              + 추가
+            </button>
+          </form>
+
+          <!-- 인원 칩 목록 -->
+          <div id="workerList" class="flex flex-wrap items-center gap-2 flex-1 min-w-[240px]">
             <!-- JS에서 동적으로 렌더링 -->
           </div>
         </div>
-
-        <!-- 새 근무자 추가 폼 -->
-        <form id="addWorkerForm" class="flex items-center gap-2 shrink-0">
-          <input id="newWorkerName" type="text" maxlength="10" placeholder="새 근무자 이름"
-            class="w-40 sm:w-44 px-3.5 py-2 rounded-xl text-sm bg-slate-50 border border-slate-200 focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none transition" />
-          <button type="submit"
-            class="px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm transition active:scale-95 whitespace-nowrap">
-            + 추가
-          </button>
-        </form>
       </div>
 
       <!-- 월별 근무 일수 요약 바 -->
@@ -254,10 +256,8 @@
     let shifts = {};
     // 빠른 체크 모드에서 선택된 근무자 ID (null이면 '전체 보기/편집' 모드)
     let activeWorkerId = null;
-    // 상세 편집 모달에서 현재 열린 날짜 문자열
-    let modalDateStr = null;
-    // 상세 편집 모달이 다중 선택(드래그)으로 열렸을 때의 날짜 키 배열
-    let modalDateKeys = [];
+    // 상세/일괄 편집 모달에서 대상으로 삼을 날짜 키 배열 (불변 복사본 유지)
+    let modalTargetDates = [];
     // 마우스 드래그 다중 선택 상태
     let isDragging = false;
     let dragStartDay = null;
@@ -353,20 +353,45 @@
     // =========================================================================
     // 5. localStorage 저장 / 불러오기
     // =========================================================================
+    function safeGetStorage(key) {
+      try {
+        if (typeof window === 'undefined' || !window.localStorage) return null;
+        return window.localStorage.getItem(key);
+      } catch (err) {
+        console.warn('localStorage 읽기 불가:', err);
+        return null;
+      }
+    }
+
+    function safeSetStorage(key, value) {
+      try {
+        if (typeof window === 'undefined' || !window.localStorage) return false;
+        window.localStorage.setItem(key, value);
+        return true;
+      } catch (err) {
+        console.warn('localStorage 쓰기 불가:', err);
+        return false;
+      }
+    }
+
     function loadData() {
       try {
-        const savedWorkers = localStorage.getItem(STORAGE_KEY_WORKERS);
-        const savedShifts = localStorage.getItem(STORAGE_KEY_SHIFTS);
+        const savedWorkers = safeGetStorage(STORAGE_KEY_WORKERS);
+        const savedShifts = safeGetStorage(STORAGE_KEY_SHIFTS);
 
         if (savedWorkers) {
-          workers = JSON.parse(savedWorkers);
+          const parsedWorkers = JSON.parse(savedWorkers);
+          workers = Array.isArray(parsedWorkers) && parsedWorkers.length > 0
+            ? parsedWorkers
+            : [...DEFAULT_WORKERS];
         } else {
           workers = [...DEFAULT_WORKERS];
           saveWorkers();
         }
 
         if (savedShifts) {
-          shifts = JSON.parse(savedShifts);
+          const parsedShifts = JSON.parse(savedShifts);
+          shifts = parsedShifts && typeof parsedShifts === 'object' ? parsedShifts : {};
         } else {
           shifts = {};
           // 처음 접속 시 예시 근무 데이터 몇 개를 현재 달에 가볍게 채워 직관성 제공
@@ -397,7 +422,7 @@
 
     function saveWorkers() {
       try {
-        localStorage.setItem(STORAGE_KEY_WORKERS, JSON.stringify(workers));
+        safeSetStorage(STORAGE_KEY_WORKERS, JSON.stringify(workers));
       } catch (err) {
         console.error('인원 저장 실패:', err);
       }
@@ -405,7 +430,7 @@
 
     function saveShifts() {
       try {
-        localStorage.setItem(STORAGE_KEY_SHIFTS, JSON.stringify(shifts));
+        safeSetStorage(STORAGE_KEY_SHIFTS, JSON.stringify(shifts));
       } catch (err) {
         console.error('근무 기록 저장 실패:', err);
       }
@@ -733,7 +758,7 @@
         const actionText = shouldAssign ? '배정' : '해제';
         showToast(`${currentMonth}월 ${minDay}일 ~ ${maxDay}일 (${selectedKeys.length}일) '${w ? w.name : ''}' ${actionText} 완료`);
       } else {
-        // 전체 편집 모드: 기간 일괄 편집 모달 열기
+        // 전체 편집 모드: 기간 일괄 편집 모달 열기 (선택된 날짜 배열 복사본 전달)
         openRangeModal(minDay, maxDay, selectedKeys);
       }
     }
@@ -763,8 +788,8 @@
     }
 
     function openDayModal(dateKey, weekday, dayNum) {
-      modalDateStr = dateKey;
-      modalDateKeys = [dateKey];
+      // 모달 열기 전에 대상 날짜 배열을 불변 복사본으로 저장
+      modalTargetDates = [dateKey];
       modalDateTitle.textContent = `${currentYear}년 ${currentMonth}월 ${dayNum}일 (${DAY_NAMES[weekday]})`;
 
       const assigned = new Set(shifts[dateKey] || []);
@@ -773,14 +798,14 @@
     }
 
     function openRangeModal(minDay, maxDay, dateKeys) {
-      modalDateStr = null;
-      modalDateKeys = dateKeys;
-      modalDateTitle.textContent = `${currentMonth}월 ${minDay}일 ~ ${maxDay}일 (${dateKeys.length}일)`;
+      // 드래그가 끝나고 window mouseup이 완료된 뒤에도 유지되는 불변 복사본 저장
+      modalTargetDates = [...dateKeys];
+      modalDateTitle.textContent = `${currentMonth}월 ${minDay}일 ~ ${maxDay}일 (${modalTargetDates.length}일)`;
 
       // 선택된 기간 모든 날짜에 공통으로 배정된 근무자만 미리 체크
       const commonAssigned = new Set();
       workers.forEach((w) => {
-        const allHave = dateKeys.every((k) => (shifts[k] || []).includes(w.id));
+        const allHave = modalTargetDates.every((k) => (shifts[k] || []).includes(w.id));
         if (allHave) commonAssigned.add(w.id);
       });
 
@@ -821,116 +846,35 @@
 
     function closeDayModal() {
       dayModal.classList.add('hidden');
-      modalDateStr = null;
-      modalDateKeys = [];
+      modalTargetDates = [];
     }
 
     function saveDayModal() {
-      if (modalDateKeys.length === 0) return;
+      if (!modalTargetDates || modalTargetDates.length === 0) return;
+
       const checkedIds = Array.from(
         modalWorkerCheckboxes.querySelectorAll('input[type="checkbox"]:checked')
       ).map((input) => input.value);
 
-      modalDateKeys.forEach((key) => {
+      const targetDatesSnapshot = [...modalTargetDates];
+
+      targetDatesSnapshot.forEach((dateKey) => {
         if (checkedIds.length > 0) {
-          shifts[key] = [...checkedIds];
+          shifts[dateKey] = [...checkedIds];
         } else {
-          delete shifts[key];
+          delete shifts[dateKey];
         }
       });
 
-      const count = modalDateKeys.length;
+      const count = targetDatesSnapshot.length;
       saveShifts();
-      closeDayModal();
-      renderSummary();
       renderCalendar();
+      renderSummary();
+      closeDayModal();
+
       if (count > 1) {
         showToast(`${count}일 일정이 일괄 적용되었습니다.`);
       }
-    }
-
-    // =========================================================================
-    // 7. 근무 체크 / 편집 / 삭제 로직
-    // =========================================================================
-    function toggleWorkerOnDate(dateKey, workerId) {
-      const current = shifts[dateKey] ? [...shifts[dateKey]] : [];
-      const idx = current.indexOf(workerId);
-
-      if (idx >= 0) {
-        current.splice(idx, 1);
-      } else {
-        current.push(workerId);
-      }
-
-      if (current.length > 0) {
-        shifts[dateKey] = current;
-      } else {
-        delete shifts[dateKey];
-      }
-
-      saveShifts();
-      renderSummary();
-      renderCalendar();
-    }
-
-    function openDayModal(dateKey, weekday, dayNum) {
-      modalDateStr = dateKey;
-      modalDateTitle.textContent = `${currentYear}년 ${currentMonth}월 ${dayNum}일 (${DAY_NAMES[weekday]})`;
-
-      const assigned = new Set(shifts[dateKey] || []);
-      modalWorkerCheckboxes.innerHTML = '';
-
-      if (workers.length === 0) {
-        modalWorkerCheckboxes.innerHTML = `<p class="text-sm text-slate-400 text-center py-6">먼저 상단에서 근무자를 추가해 주세요.</p>`;
-      } else {
-        workers.forEach((w) => {
-          const c = getColor(w.colorIndex);
-          const label = document.createElement('label');
-          label.className = 'flex items-center gap-3 p-3 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer transition select-none';
-
-          const checkbox = document.createElement('input');
-          checkbox.type = 'checkbox';
-          checkbox.value = w.id;
-          checkbox.checked = assigned.has(w.id);
-          checkbox.className = 'w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500';
-
-          const badge = document.createElement('span');
-          badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-sm font-medium border';
-          badge.style.backgroundColor = c.bg;
-          badge.style.color = c.text;
-          badge.style.borderColor = c.border;
-          badge.innerHTML = `<span class="w-2 h-2 rounded-full" style="background-color:${c.dot}"></span>${escapeHtml(w.name)}`;
-
-          label.appendChild(checkbox);
-          label.appendChild(badge);
-          modalWorkerCheckboxes.appendChild(label);
-        });
-      }
-
-      dayModal.classList.remove('hidden');
-    }
-
-    function closeDayModal() {
-      dayModal.classList.add('hidden');
-      modalDateStr = null;
-    }
-
-    function saveDayModal() {
-      if (!modalDateStr) return;
-      const checkedIds = Array.from(
-        modalWorkerCheckboxes.querySelectorAll('input[type="checkbox"]:checked')
-      ).map((input) => input.value);
-
-      if (checkedIds.length > 0) {
-        shifts[modalDateStr] = checkedIds;
-      } else {
-        delete shifts[modalDateStr];
-      }
-
-      saveShifts();
-      closeDayModal();
-      renderSummary();
-      renderCalendar();
     }
 
     function confirmDeleteWorker(worker) {
@@ -1063,7 +1007,7 @@
     closeModalBtn.addEventListener('click', closeDayModal);
     modalSaveBtn.addEventListener('click', saveDayModal);
     modalClearDayBtn.addEventListener('click', () => {
-      if (modalDateKeys.length === 0) return;
+      if (modalTargetDates.length === 0) return;
       modalWorkerCheckboxes
         .querySelectorAll('input[type="checkbox"]')
         .forEach((cb) => { cb.checked = false; });
